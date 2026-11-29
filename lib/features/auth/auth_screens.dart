@@ -55,7 +55,7 @@ class _SplashScreenState extends State<SplashScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Rides • Delivery • WiseMart',
+              'Rides • Delivery • WiseMarket',
               style: TextStyle(
                 fontSize: 14,
                 color: Colors.white.withValues(alpha: 0.85),
@@ -155,7 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Sign in to book rides, send parcels and shop WiseMart.',
+                  'Sign in to book rides, send parcels and shop WiseMarket.',
                   style: TextStyle(
                     fontSize: 14,
                     color: AppColors.textSecondary,

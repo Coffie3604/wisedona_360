@@ -56,7 +56,7 @@ class _AppShellState extends State<AppShell> {
           NavigationDestination(
             icon: Icon(Icons.storefront_outlined),
             selectedIcon: Icon(Icons.storefront, color: AppColors.primary),
-            label: 'WiseMart',
+            label: 'WiseMarket',
           ),
           NavigationDestination(
             icon: Icon(Icons.local_pharmacy_outlined),

@@ -73,7 +73,7 @@ class DeliveryOption {
   final int etaMinutes;
 }
 
-/// A WiseMart product.
+/// A WiseMarket product.
 class Product {
   const Product({
     required this.id,

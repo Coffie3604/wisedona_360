@@ -167,7 +167,7 @@ void main() {
       final order = await repo.placeOrder(
         kind: OrderKind.mart,
         title: 'Groceries',
-        pickup: 'WiseMart',
+        pickup: 'WiseMarket',
         dropoff: 'Home',
         fare: 87.50,
       );

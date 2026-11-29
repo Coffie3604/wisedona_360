@@ -66,8 +66,8 @@ class HomeScreen extends StatelessWidget {
                   ),
                   ActionCard(
                     icon: Icons.storefront,
-                    title: 'WiseMart',
-                    description: 'Groceries & more',
+                    title: 'WiseMarket',
+                    description: 'Shop everything',
                     color: AppColors.accent,
                     onTap: () => onNavigate(3),
                   ),

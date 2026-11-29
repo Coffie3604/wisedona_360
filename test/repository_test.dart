@@ -190,7 +190,7 @@ void main() {
       repo.recordActivity(
         ActivityItem(
           id: 'persisted',
-          title: 'WiseMart Order',
+          title: 'WiseMarket Order',
           subtitle: '3 items',
           kind: ActivityKind.mart,
           timestamp: DateTime.now(),
@@ -215,14 +215,14 @@ void main() {
       await repo.load();
       final before = repo.balance;
 
-      expect(repo.charge(10.00, title: 'WiseMart Order'), isTrue);
+      expect(repo.charge(10.00, title: 'WiseMarket Order'), isTrue);
       await Future<void>.delayed(Duration.zero);
 
       final reloaded = AppRepository();
       await reloaded.load();
 
       expect(reloaded.balance, before - 10.00);
-      expect(reloaded.transactions.first.title, 'WiseMart Order');
+      expect(reloaded.transactions.first.title, 'WiseMarket Order');
       expect(reloaded.transactions.first.amount, 10.00);
       expect(reloaded.transactions.first.type, TransactionType.debit);
     });

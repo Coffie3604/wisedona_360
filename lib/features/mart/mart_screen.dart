@@ -6,7 +6,8 @@ import '../../core/models/models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 
-/// WiseMart: grocery marketplace with category filter and cart.
+/// WiseMarket: general marketplace — groceries, fashion, phones, computers,
+/// electronics, home appliances and interior decor.
 class MartScreen extends StatefulWidget {
   const MartScreen({super.key});
 
@@ -35,7 +36,7 @@ class _MartScreenState extends State<MartScreen> {
     final total = repo.cartTotal;
     final ok = repo.charge(
       total,
-      title: 'WiseMart Order',
+      title: 'WiseMarket Order',
       subtitle: '${repo.cartCount} items',
     );
     if (!mounted) return;
@@ -48,7 +49,7 @@ class _MartScreenState extends State<MartScreen> {
     repo.recordActivity(
       ActivityItem(
         id: 'a_${DateTime.now().microsecondsSinceEpoch}',
-        title: 'WiseMart Order',
+        title: 'WiseMarket Order',
         subtitle: '${repo.cartCount} items',
         kind: ActivityKind.mart,
         timestamp: DateTime.now(),
@@ -71,7 +72,7 @@ class _MartScreenState extends State<MartScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'WiseMart',
+          'WiseMarket',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         backgroundColor: AppColors.surface,
