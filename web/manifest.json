@@ -3,8 +3,8 @@
     "short_name": "Wisedona 360",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
+    "background_color": "#0047AB",
+    "theme_color": "#0047AB",
     "description": "Ride, delivery, marketplace, pharmacy and wallet in one app.",
     "prefer_related_applications": false,
     "icons": [
