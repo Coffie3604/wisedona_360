@@ -56,6 +56,14 @@ android {
 
     buildTypes {
         release {
+            // R8 code shrinking + obfuscation. Required to stay under the
+            // Feb 2027 Play code-size and memory thresholds.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
