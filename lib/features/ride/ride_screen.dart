@@ -4,7 +4,9 @@ import '../../core/data/app_repository.dart';
 import '../../core/data/app_scope.dart';
 import '../../core/models/models.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/services/places_service.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/place_autocomplete_field.dart';
 
 /// Book a Ride: pickup/dropoff, ride tiers, fare estimate and booking.
 class RideScreen extends StatefulWidget {
@@ -19,6 +21,8 @@ class _RideScreenState extends State<RideScreen> {
   final _dropoff = TextEditingController();
   RideOption _selected = AppRepository.rideOptions.first;
   double _distanceKm = 8.0;
+  PlaceDetails? _pickupCoords;
+  PlaceDetails? _dropoffCoords;
 
   @override
   void dispose() {
@@ -48,11 +52,23 @@ class _RideScreenState extends State<RideScreen> {
       );
       return;
     }
+    final pickup = _pickupCoords;
+    final dropoff = _dropoffCoords;
+    final coordLabel = dropoff == null
+        ? ''
+        : ' • ${dropoff.latitude.toStringAsFixed(4)}, '
+              '${dropoff.longitude.toStringAsFixed(4)}';
+    final pickupLabel = pickup == null
+        ? ''
+        : ' • from ${pickup.latitude.toStringAsFixed(4)}, '
+              '${pickup.longitude.toStringAsFixed(4)}';
     repo.recordActivity(
       ActivityItem(
         id: 'a_${DateTime.now().microsecondsSinceEpoch}',
         title: 'Ride to ${_dropoff.text.trim()}',
-        subtitle: '${_selected.name} • ${_distanceKm.toStringAsFixed(1)} km',
+        subtitle:
+            '${_selected.name} • ${_distanceKm.toStringAsFixed(1)} km'
+            '$coordLabel$pickupLabel',
         kind: ActivityKind.ride,
         timestamp: DateTime.now(),
         amount: fare,
@@ -82,7 +98,20 @@ class _RideScreenState extends State<RideScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
         children: [
-          _LocationCard(pickup: _pickup, dropoff: _dropoff),
+          PlaceAutocompleteField(
+            controller: _pickup,
+            labelText: 'Pickup',
+            prefixIcon: Icons.circle,
+            onPlaceSelected: (place) => _pickupCoords = place,
+          ),
+          const SizedBox(height: 12),
+          PlaceAutocompleteField(
+            controller: _dropoff,
+            labelText: 'Where to?',
+            hintText: 'e.g. Osu, Accra',
+            prefixIcon: Icons.location_on_outlined,
+            onPlaceSelected: (place) => _dropoffCoords = place,
+          ),
           const SizedBox(height: 20),
           const SectionHeader(
             title: 'Choose a ride',
@@ -162,68 +191,6 @@ class _RideScreenState extends State<RideScreen> {
             onPressed: _book,
             icon: const Icon(Icons.local_taxi),
             label: Text('Book ${_selected.name}'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LocationCard extends StatelessWidget {
-  const _LocationCard({required this.pickup, required this.dropoff});
-
-  final TextEditingController pickup;
-  final TextEditingController dropoff;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.circle, size: 10, color: AppColors.accent),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: pickup,
-                  decoration: const InputDecoration(
-                    labelText: 'Pickup',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.only(left: 4),
-            child: Divider(height: 20),
-          ),
-          Row(
-            children: [
-              const Icon(
-                Icons.location_on,
-                size: 14,
-                color: AppColors.highlight,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: dropoff,
-                  decoration: const InputDecoration(
-                    labelText: 'Where to?',
-                    hintText: 'e.g. Osu, Accra',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),
