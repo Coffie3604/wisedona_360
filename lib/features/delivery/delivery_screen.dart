@@ -5,6 +5,8 @@ import '../../core/data/app_scope.dart';
 import '../../core/models/models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../../core/services/places_service.dart';
+import '../../core/widgets/place_autocomplete_field.dart';
 
 /// Book Delivery: parcel details, recipient, tier selection and booking.
 class DeliveryScreen extends StatefulWidget {
@@ -20,6 +22,10 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   final _recipient = TextEditingController();
   final _phone = TextEditingController();
   DeliveryOption _selected = AppRepository.deliveryOptions.first;
+
+  /// Coordinates resolved from the Places autocomplete selection, if any.
+  PlaceDetails? _pickupCoords;
+  PlaceDetails? _dropoffCoords;
 
   @override
   void dispose() {
@@ -50,11 +56,23 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       );
       return;
     }
+    final pickup = _pickupCoords;
+    final dropoff = _dropoffCoords;
+    final coordLabel = dropoff == null
+        ? ''
+        : ' • ${dropoff.latitude.toStringAsFixed(4)}, '
+              '${dropoff.longitude.toStringAsFixed(4)}';
+    final pickupLabel = pickup == null
+        ? ''
+        : ' • from ${pickup.latitude.toStringAsFixed(4)}, '
+              '${pickup.longitude.toStringAsFixed(4)}';
     repo.recordActivity(
       ActivityItem(
         id: 'a_${DateTime.now().microsecondsSinceEpoch}',
         title: 'Delivery to ${_dropoff.text.trim()}',
-        subtitle: '${_selected.name} • ${_recipient.text.trim()}',
+        subtitle:
+            '${_selected.name} • ${_recipient.text.trim()}'
+            '$coordLabel$pickupLabel',
         kind: ActivityKind.delivery,
         timestamp: DateTime.now(),
         amount: _selected.baseFare,
@@ -90,21 +108,19 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             title: 'Parcel details',
             subtitle: 'Where is it going?',
           ),
-          TextField(
+          PlaceAutocompleteField(
             controller: _pickup,
-            decoration: const InputDecoration(
-              labelText: 'Pickup address',
-              prefixIcon: Icon(Icons.circle, size: 12),
-            ),
+            labelText: 'Pickup address',
+            prefixIcon: Icons.circle,
+            onPlaceSelected: (place) => _pickupCoords = place,
           ),
           const SizedBox(height: 12),
-          TextField(
+          PlaceAutocompleteField(
             controller: _dropoff,
-            decoration: const InputDecoration(
-              labelText: 'Delivery address',
-              hintText: 'e.g. Osu, Accra',
-              prefixIcon: Icon(Icons.location_on_outlined),
-            ),
+            labelText: 'Delivery address',
+            hintText: 'e.g. Osu, Accra',
+            prefixIcon: Icons.location_on_outlined,
+            onPlaceSelected: (place) => _dropoffCoords = place,
           ),
           const SizedBox(height: 12),
           TextField(
