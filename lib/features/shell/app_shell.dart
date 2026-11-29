@@ -18,20 +18,22 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
+  // Built once and reused. Rebuilding this list inside build() recreated every
+  // tab on each navigation, discarding scroll offsets and form state.
+  late final List<Widget> _pages = <Widget>[
+    HomeScreen(onNavigate: _go),
+    const RideScreen(),
+    const DeliveryScreen(),
+    const MartScreen(),
+    const PharmacyScreen(),
+  ];
+
   void _go(int i) => setState(() => _index = i);
 
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[
-      HomeScreen(onNavigate: _go),
-      const RideScreen(),
-      const DeliveryScreen(),
-      const MartScreen(),
-      const PharmacyScreen(),
-    ];
-
     return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
+      body: IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: _go,

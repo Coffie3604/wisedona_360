@@ -64,21 +64,36 @@ class _WisedonaAppState extends State<WisedonaApp> {
         title: 'Wisedona 360',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
-        home: AnimatedBuilder(
-          animation: _repo,
-          builder: (context, _) {
-            if (!_splashDone) {
-              return SplashScreen(
+        // Only the auth gate listens to the repository. The shell and its
+        // tabs subscribe individually via AppScope, so a wallet update no
+        // longer rebuilds every screen in the app.
+        home: _splashDone
+            ? _AuthGate(repository: _repo)
+            : SplashScreen(
                 onContinue: () => setState(() => _splashDone = true),
-              );
-            }
-            if (!_repo.isSignedIn) {
-              return LoginScreen(onSignedIn: () => setState(() {}));
-            }
-            return const AppShell();
-          },
-        ),
+              ),
       ),
+    );
+  }
+}
+
+/// Routes between login and the shell, rebuilding only when sign-in state
+/// changes rather than on every repository notification.
+class _AuthGate extends StatelessWidget {
+  const _AuthGate({required this.repository});
+
+  final AppRepository repository;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: repository,
+      builder: (context, _) {
+        if (!repository.isSignedIn) {
+          return LoginScreen(onSignedIn: () {});
+        }
+        return const AppShell();
+      },
     );
   }
 }
