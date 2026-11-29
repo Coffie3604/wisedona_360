@@ -161,9 +161,7 @@ class AppRepository extends ChangeNotifier {
   /// Payment rail used for top-ups and driver payouts. Defaults to the mock so
   /// the app runs end-to-end without provider credentials; a production build
   /// injects a Paystack or Hubtel gateway here.
-  PaymentGateway _payments = MockPaymentGateway();
-  PaymentGateway get paymentGateway => _payments;
-  set paymentGateway(PaymentGateway value) => _payments = value;
+  PaymentGateway paymentGateway = MockPaymentGateway();
 
   /// Mirrors a Firebase [User] into the local [AppUser] model.
   void syncFromFirebase(User? fbUser) {
@@ -318,7 +316,7 @@ class AppRepository extends ChangeNotifier {
     if (!amount.isFinite || amount <= 0) {
       throw const PaymentException('Enter an amount greater than zero.');
     }
-    return _payments.initiateTopUp(
+    return paymentGateway.initiateTopUp(
       amountCedis: amount,
       phone: phone,
       email: _user?.email,
@@ -331,11 +329,11 @@ class AppRepository extends ChangeNotifier {
   /// reference is a no-op, so a double-tap on "Check status" cannot double the
   /// balance.
   Future<PaymentIntent> confirmTopUp(String reference) async {
-    final intent = await _payments.verify(reference);
+    final intent = await paymentGateway.verify(reference);
     if (intent.status != PaymentStatus.succeeded) return intent;
     if (_creditedReferences.contains(reference)) return intent;
     _creditedReferences.add(reference);
-    _credit(intent.amountCedis, subtitle: _payments.name);
+    _credit(intent.amountCedis, subtitle: paymentGateway.name);
     return intent;
   }
 

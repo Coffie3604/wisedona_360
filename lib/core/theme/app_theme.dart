@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Brand palette lifted from the original `wiseDona pro` PWA.
 class AppColors {
