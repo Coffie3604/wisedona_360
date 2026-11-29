@@ -1,12 +1,11 @@
 {
-    "name": "wisedona_360",
-    "short_name": "wisedona_360",
+    "name": "Wisedona 360",
+    "short_name": "Wisedona 360",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "description": "Ride, delivery, mart, pharmacy and wallet in one app.",
     "prefer_related_applications": false,
     "icons": [
         {

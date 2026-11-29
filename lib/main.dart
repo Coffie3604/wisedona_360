@@ -61,7 +61,7 @@ class _WisedonaAppState extends State<WisedonaApp> {
     return AppScope(
       repository: _repo,
       child: MaterialApp(
-        title: 'Wisedona',
+        title: 'Wisedona 360',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         home: AnimatedBuilder(

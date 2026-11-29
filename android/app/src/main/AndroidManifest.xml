@@ -3,7 +3,7 @@
          Flutter injects this for debug builds only. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="wisedona_360"
+        android:label="Wisedona 360"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
