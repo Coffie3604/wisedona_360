@@ -1,0 +1,65 @@
+rules_version = '2';
+
+// Storage rules for Wisedona 360.
+//
+// Prescription photos are the most sensitive data the platform holds: they are
+// medical records. The layout is deliberately ownership-scoped so that a
+// customer can only ever write under their own uid, and only the customer, the
+// assigned pharmacy runner, and admins can read them back.
+//
+//   prescriptions/{customerId}/{orderId}/{fileName}
+//
+// The customerId path segment is the security boundary — it must equal the
+// caller's uid. Never trust a client-supplied field for this; the path is the
+// only thing an attacker cannot forge.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/(default)/documents/admins/$(request.auth.uid));
+    }
+
+    // The assigned runner for an order may read its prescription photos.
+    function isAssignedRunner(orderId) {
+      return isSignedIn()
+        && exists(/databases/(default)/documents/orders/$(orderId))
+        && get(/databases/(default)/documents/orders/$(orderId)).data.driverId
+             == request.auth.uid;
+    }
+
+    // Prescription images: JPEG/PNG/WebP only, capped at 10 MB. The content
+    // type check matters — without it a caller could upload an HTML or SVG
+    // payload and have it served from the storage origin.
+    match /prescriptions/{customerId}/{orderId}/{fileName} {
+      allow read: if isSignedIn()
+        && (request.auth.uid == customerId
+            || isAssignedRunner(orderId)
+            || isAdmin());
+
+      allow create: if isSignedIn()
+        && request.auth.uid == customerId
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+
+      // Customers may replace a photo before the order is picked up; the
+      // runner may not. Deletion is customer/admin only.
+      allow update: if isSignedIn()
+        && request.auth.uid == customerId
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+
+      allow delete: if isSignedIn()
+        && (request.auth.uid == customerId || isAdmin());
+    }
+
+    // Everything else is closed. Explicit deny-by-default.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

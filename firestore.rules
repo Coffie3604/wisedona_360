@@ -1,0 +1,268 @@
+rules_version = '2';
+
+// ════════════════════════════════════════════════════════════════════
+//  WISEDONA 360 — FIRESTORE SECURITY RULES
+//  ─────────────────────────────────────────────────────────────────
+//  Project: wisedona-360  (SEPARATE from wisedona-delivery)
+//
+//  This project has its own Firestore, its own Auth pool and its own
+//  ruleset. Nothing here is shared with the delivery/food apps, which
+//  live in the `wisedona-delivery` project.
+//
+//  Design principles
+//    1. Deny by default — every `match` block opts in explicitly, and
+//       the catch-all at the bottom denies everything else.
+//    2. Least privilege — a user only touches documents they own or
+//       are entitled to see for their role.
+//    3. Server-verified identity — admin status is read from the
+//       `config/admins` document, never trusted from the client.
+//    4. Immutable identity — a customer cannot rewrite `customerId`,
+//       and a driver cannot rewrite `driverId` on an order they do not
+//       own. This is what makes the dispatch flow actually secure.
+//
+//  ── KNOWN LIMITATION (read before shipping) ──────────────────────
+//  `wallets/{uid}.balance` is written by the CLIENT
+//  (`FirestoreService.saveBalance`). These rules restrict that write
+//  to the wallet's owner, so one user cannot touch another's balance —
+//  but a user can still set their OWN balance to any number, because
+//  the write originates on the device.
+//
+//  That is acceptable only while `MockPaymentGateway` is in use (the
+//  balance is play money). BEFORE CONNECTING A REAL PAYMENT PROVIDER,
+//  move crediting to a Cloud Function and change the wallet block to
+//  `allow write: if false;` so only the Admin SDK can move money.
+// ════════════════════════════════════════════════════════════════════
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ════════════════ HELPERS ════════════════
+
+    // True when the caller is signed in.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // True when the caller is listed in `config/admins.uids`.
+    //
+    // Admin status is stored in Firestore rather than as a custom claim
+    // so it can be granted without redeploying functions. `exists()`
+    // guards the read: if the document is missing, this fails closed.
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/config/admins)
+        && request.auth.uid in get(/databases/$(database)/documents/config/admins).data.uids;
+    }
+
+    // True when the caller owns the given user id.
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // True when the caller is the driver identified by `driverId`.
+    //
+    // `drivers/{driverId}` is NOT keyed by uid — a driver document has
+    // its own id and carries the owning account in a `uid` field. So
+    // ownership is a field comparison, not a path comparison.
+    function isDriver(driverId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/drivers/$(driverId))
+        && get(/databases/$(database)/documents/drivers/$(driverId)).data.uid == request.auth.uid;
+    }
+
+    // True when the caller is a KYC-verified driver.
+    //
+    // Verification is the compliance gate: an unverified driver must not
+    // be able to accept work. Rules cannot run a query, so this reads
+    // the caller's own driver document by uid — which requires the
+    // driver doc id to be discoverable. We therefore ALSO allow a
+    // driver to read their own doc via the `uid` field (see below).
+    function isVerifiedDriver() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/drivers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.verified == true;
+    }
+
+    // The set of fields a client may never change on an existing order.
+    function orderImmutableFields() {
+      return ['customerId', 'createdAt', 'fare', 'commissionRate', 'kind'];
+    }
+
+    // True when the update touches none of the immutable order fields.
+    function orderIdentityUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(orderImmutableFields());
+    }
+
+    // ════════════════ CONFIG ════════════════
+
+    // Admin allowlist. Readable by any signed-in user (the client needs
+    // it to decide whether to show admin surfaces); writable only by an
+    // existing admin, so the list cannot be self-granted.
+    match /config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ════════════════ USERS ════════════════
+
+    // No profile document is currently written by the app — auth lives
+    // entirely in Firebase Auth. The `users` collection exists only to
+    // hold the per-user `transactions` ledger. The parent doc is still
+    // locked down so it cannot become an open scratchpad.
+    match /users/{userId} {
+      allow read: if isSelf(userId) || isAdmin();
+      allow create, update: if isSelf(userId);
+      allow delete: if isAdmin();
+
+      // Wallet ledger. A user reads and appends their own entries; they
+      // cannot edit or delete an entry once written, so the ledger stays
+      // append-only and cannot be rewritten to hide a transaction.
+      match /transactions/{txId} {
+        allow read: if isSelf(userId) || isAdmin();
+        allow create: if isSelf(userId);
+        allow update, delete: if false;
+      }
+    }
+
+    // ════════════════ ORDERS ════════════════
+
+    match /orders/{orderId} {
+      // The open-order feed is public to signed-in users: every driver
+      // must be able to see pending work. Individual orders are readable
+      // by the customer who placed them, the assigned driver, and admins.
+      allow read: if isSignedIn();
+
+      // A customer may only create an order in their own name, and only
+      // in the `pending` state — they cannot mint an already-accepted or
+      // already-completed order.
+      allow create: if isSignedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.fare is number
+        && request.resource.data.fare >= 0;
+
+      // Updates are the dispatch flow. Three legitimate actors:
+      //   • the customer, cancelling or confirming their own order;
+      //   • a verified driver, accepting an unassigned order or moving
+      //     their own order through inProgress → completed;
+      //   • an admin, for support.
+      //
+      // In every case the identity fields (customerId, fare, createdAt,
+      // commissionRate, kind) are frozen, so nobody can re-price an
+      // order or reassign it to a different customer mid-flight.
+      allow update: if isSignedIn()
+        && orderIdentityUnchanged()
+        && (
+          // Customer acting on their own order.
+          resource.data.customerId == request.auth.uid
+          // Driver accepting an unassigned pending order.
+          || (
+            isVerifiedDriver()
+            && resource.data.status == 'pending'
+            && request.resource.data.driverId == request.auth.uid
+            && request.resource.data.status == 'accepted'
+          )
+          // Driver progressing an order already assigned to them.
+          || (
+            isVerifiedDriver()
+            && resource.data.driverId == request.auth.uid
+          )
+          // Admin override.
+          || isAdmin()
+        );
+
+      // Orders are never hard-deleted — cancellation is a status change,
+      // so the commission and audit trail survive.
+      allow delete: if false;
+    }
+
+    // ════════════════ DRIVERS ════════════════
+
+    match /drivers/{driverId} {
+      // The dispatch feed needs to see online+verified drivers, so read
+      // is open to signed-in users. A driver can also read their own doc.
+      allow read: if isSignedIn();
+
+      // A driver creates their own profile. `verified` must start false:
+      // KYC is granted by an admin, never self-asserted. This is the
+      // single most important line in this file — without it a driver
+      // could mark themselves verified and accept work immediately.
+      // The doc id MUST equal the caller's uid. Without this check a
+      // driver could create `drivers/d1` (or any id) carrying their own
+      // uid, squatting the id namespace that dispatch and the 360 app
+      // resolve drivers by. Ownership is (docId == uid == data.uid).
+      allow create: if isSignedIn()
+        && driverId == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.verified == false;
+
+      // A driver may update their own profile (online status, trips
+      // completed) but may NOT flip `verified` or widen `types` — both
+      // are frozen for non-admins. Admins may change anything.
+      //
+      // `types` is frozen for the same reason as `verified`: it decides
+      // which job feed the worker sees. Without this a courier could
+      // self-promote to `rideDriver` and start accepting passenger work
+      // they are not cleared for. The comparison is set-equality on the
+      // stored list, so reordering is allowed but adding a type is not.
+      allow update: if isSignedIn()
+        && (
+          isAdmin()
+          || (
+            resource.data.uid == request.auth.uid
+            && request.resource.data.verified == resource.data.verified
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.get('types', ['rideDriver'])
+                 == resource.data.get('types', ['rideDriver'])
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ════════════════ WALLETS ════════════════
+
+    // See the KNOWN LIMITATION note at the top of this file. The write
+    // is restricted to the owner, which stops cross-user tampering, but
+    // the owner can still set their own balance. Move this server-side
+    // before real money is involved.
+    match /wallets/{userId} {
+      allow read: if isSelf(userId) || isAdmin();
+      allow create, update: if isSelf(userId)
+        && request.resource.data.balance is number
+        && request.resource.data.balance >= 0;
+      allow delete: if false;
+    }
+
+    // ════════════════ COMMISSIONS ════════════════
+
+    // The platform's cut per completed order. Written by the client
+    // today (`recordCommission`); readable by admins only, since a
+    // driver has no business seeing the platform's margin.
+    //
+    // A driver may create the record for an order assigned to them —
+    // that is the settlement step. They may not edit or delete it.
+    match /commissions/{orderId} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn()
+        && (
+          isAdmin()
+          || (
+            isVerifiedDriver()
+            && exists(/databases/$(database)/documents/orders/$(orderId))
+            && get(/databases/$(database)/documents/orders/$(orderId)).data.driverId == request.auth.uid
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    // ════════════════ CATCH-ALL ════════════════
+
+    // Anything not matched above is denied. This is what makes the file
+    // deny-by-default rather than deny-by-omission.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

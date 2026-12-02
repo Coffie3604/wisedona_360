@@ -56,3 +56,8 @@ apkurl.txt
 android/key.properties
 *.jks
 *.keystore
+
+# Rules test harness — deps and emulator logs are local only
+rules_test/node_modules/
+rules_test/firestore-debug.log
+rules_test/storage-debug.log

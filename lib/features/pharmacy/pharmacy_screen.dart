@@ -1,9 +1,12 @@
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/app_scope.dart';
-import '../../core/models/models.dart';
+import '../../core/data/prescription_upload_service.dart';
+import '../../core/models/order.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import 'prescription_picker.dart';
 
 /// A single over-the-counter medicine available for delivery.
 class Medicine {
@@ -103,6 +106,12 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
   String _category = 'All';
   final Map<String, int> _cart = {};
 
+  /// Prescription / medicine photos the customer attached, held locally until
+  /// checkout because the order id does not exist yet.
+  List<XFile> _prescriptionFiles = const [];
+  String _prescriptionNote = '';
+  bool _uploading = false;
+
   List<String> get _categories {
     final set = <String>{'All'};
     for (final m in PharmacyScreen.medicines) {
@@ -137,34 +146,65 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
     });
   }
 
-  void _checkout() {
-    if (_cart.isEmpty) return;
+  Future<void> _checkout() async {
+    if (_cart.isEmpty || _uploading) return;
     final repo = AppScope.of(context);
     final total = _cartTotal;
-    final count = _cartCount;
-    final ok = repo.charge(
-      total,
+
+    // The order id is generated up front so prescription photos can be stored
+    // under it before the order row exists. placeOrder reuses this id.
+    final orderId = 'o_${DateTime.now().microsecondsSinceEpoch}';
+
+    // Upload prescription photos first: if the upload fails we must not charge
+    // the customer for an order the pharmacy cannot dispense.
+    var urls = const <String>[];
+    if (_prescriptionFiles.isNotEmpty) {
+      setState(() => _uploading = true);
+      try {
+        urls = await PrescriptionUploadService().uploadAll(
+          files: _prescriptionFiles,
+          orderId: orderId,
+        );
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _uploading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not upload your photos. Please try again.'),
+          ),
+        );
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _uploading = false);
+    }
+
+    // placeOrder charges the wallet itself — do not charge here as well.
+    final order = await repo.placeOrder(
+      kind: OrderKind.pharmacy,
       title: 'Pharmacy Order',
-      subtitle: '$count items',
+      pickup: 'WiseDona Pharmacy',
+      dropoff: 'Deliver to my saved address',
+      fare: total,
+      id: orderId,
+      prescriptionUrls: urls,
+      prescriptionNote: _prescriptionNote.trim().isEmpty
+          ? null
+          : _prescriptionNote.trim(),
     );
     if (!mounted) return;
-    if (!ok) {
+    if (order == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Insufficient wallet balance')),
       );
       return;
     }
-    repo.recordActivity(
-      ActivityItem(
-        id: 'a_${DateTime.now().microsecondsSinceEpoch}',
-        title: 'Pharmacy Order',
-        subtitle: '$count items',
-        kind: ActivityKind.mart,
-        timestamp: DateTime.now(),
-        amount: total,
-      ),
-    );
-    setState(_cart.clear);
+    // placeOrder already records the activity entry for this order.
+    setState(() {
+      _cart.clear();
+      _prescriptionFiles = const [];
+      _prescriptionNote = '';
+    });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Order placed — ${cedis(total)}'),
@@ -302,15 +342,39 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
             if (_cart.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                child: FilledButton(
-                  onPressed: _checkout,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    minimumSize: const Size.fromHeight(52),
-                  ),
-                  child: Text(
-                    'Checkout · $_cartCount items · ${cedis(_cartTotal)}',
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PrescriptionPicker(
+                      files: _prescriptionFiles,
+                      note: _prescriptionNote,
+                      onChanged: (files) =>
+                          setState(() => _prescriptionFiles = files),
+                      onNoteChanged: (note) =>
+                          setState(() => _prescriptionNote = note),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: _uploading ? null : _checkout,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        minimumSize: const Size.fromHeight(52),
+                      ),
+                      child: _uploading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              'Checkout · $_cartCount items · '
+                              '${cedis(_cartTotal)}',
+                            ),
+                    ),
+                  ],
                 ),
               ),
           ],

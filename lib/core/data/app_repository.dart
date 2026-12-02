@@ -433,13 +433,16 @@ class AppRepository extends ChangeNotifier {
     required double fare,
     String? optionId,
     double distanceKm = 0,
+    List<String> prescriptionUrls = const [],
+    String? prescriptionNote,
+    String? id,
   }) async {
     final customer = _user;
     if (customer == null) return null;
     if (!charge(fare, title: title, subtitle: 'Wisedona $kind')) return null;
 
     final order = Order(
-      id: 'o_${DateTime.now().microsecondsSinceEpoch}',
+      id: id ?? 'o_${DateTime.now().microsecondsSinceEpoch}',
       customerId: customer.id,
       kind: kind,
       title: title,
@@ -450,6 +453,8 @@ class AppRepository extends ChangeNotifier {
       createdAt: DateTime.now(),
       optionId: optionId,
       distanceKm: distanceKm,
+      prescriptionUrls: prescriptionUrls,
+      prescriptionNote: prescriptionNote,
     );
     _orders.insert(0, order);
     recordActivity(
@@ -523,6 +528,7 @@ class AppRepository extends ChangeNotifier {
 
     final split = CommissionSplit(
       orderId: order.id,
+      driverId: order.driverId,
       gross: order.fare,
       commission: order.commission,
       driverPayout: order.driverPayout,

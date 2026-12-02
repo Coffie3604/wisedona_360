@@ -162,6 +162,9 @@ class FirestoreService {
         .collection(Collections.drivers)
         .where('isOnline', isEqualTo: true)
         .where('verified', isEqualTo: true)
+        // Bounded: without this, every online driver in the city streams on
+        // every change. Dispatch only needs a working set, not the full roster.
+        .limit(100)
         .snapshots()
         .map((snap) => snap.docs
             .map((d) => Driver.fromJson(d.data()))
