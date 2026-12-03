@@ -1,0 +1,83 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build release APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        run: flutter test
+
+      # The committed android/ files are tuned for a 3.6 GB Termux device:
+      # a stub NDK, a no-op CMake toolchain shim, an aapt2 path that only
+      # exists on the phone, and a 768 MB Gradle heap. Swap in clean CI
+      # versions so the x86-64 runner builds normally.
+      - name: Apply CI build configuration
+        run: |
+          cp .github/ci/app-build.gradle.kts android/app/build.gradle.kts
+          cat > android/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError
+          org.gradle.parallel=true
+          org.gradle.workers.max=4
+          kotlin.daemon.jvmargs=-Xmx2g
+          android.useAndroidX=true
+          android.newDsl=false
+          android.builtInKotlin=false
+          android.nonTransitiveRClass=true
+          android.enableJetifier=false
+          EOF
+          rm -rf android/app/src/main/cpp
+
+      - name: Build release APK
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Report APK size
+        run: |
+          ls -lh build/app/outputs/flutter-apk/*.apk
+          du -h build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30

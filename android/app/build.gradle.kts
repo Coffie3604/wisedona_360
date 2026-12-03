@@ -41,6 +41,11 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Ship arm64-v8a only. This host is ARM64 and the debug Flutter engines
+        // for the other ABIs add ~320 MB to the APK for no benefit here.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {
@@ -53,6 +58,37 @@ android {
             }
         }
     }
+
+    // Declaring our own CMake path stops Flutter's Gradle plugin from installing
+    // its synthetic CMakeLists.txt (which only exists to trigger an NDK download
+    // and cannot be configured here: the SDK's CMake is x86-64 on an ARM64 host).
+    // The referenced project builds no native code.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            // The SDK's bundled CMake/Ninja are x86-64 binaries and cannot execute
+            // on this ARM64 host. Use Termux's native ARM64 toolchain instead.
+            version = "4.5.0"
+        }
+    }
+
+    defaultConfig {
+        externalNativeBuild {
+            cmake {
+                // The NDK on this machine is a stub (no toolchain file). The stub
+                // CMakeLists.txt above declares LANGUAGES NONE, so no compiler is
+                // needed; point CMake at a no-op shim instead of the missing NDK one.
+                arguments += listOf(
+                    "-DCMAKE_TOOLCHAIN_FILE=${file("src/main/cpp/toolchain-shim.cmake").absolutePath}",
+                )
+            }
+        }
+    }
+
+    // The NDK on this machine is a stub. Its llvm-strip path has been populated
+    // with a symlink to Termux's native ARM64 llvm-strip, so AGP's
+    // stripDebugSymbols task works and the Flutter engine ships stripped
+    // (~11 MB per ABI instead of ~162 MB).
 
     buildTypes {
         release {
