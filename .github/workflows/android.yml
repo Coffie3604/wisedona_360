@@ -82,7 +82,9 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Build release APK
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          flutter build apk --release --target-platform android-arm64 \
+            -PdebugKeystore="$HOME/.android/debug.keystore"
 
       - name: Report APK size
         run: |

@@ -18,6 +18,16 @@ if (hasReleaseKeystore) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// CI has no key.properties, so sign with a generated debug keystore. AGP's
+// implicit "debug" signing config depends on ~/.android/debug.keystore being
+// discovered, which is unreliable under `flutter build`; point at the file
+// explicitly instead. Overridable via -PdebugKeystore=/path/to/keystore.
+val debugKeystoreFile = file(
+    (project.findProperty("debugKeystore") as String?)
+        ?: "${System.getProperty("user.home")}/.android/debug.keystore",
+)
+val hasDebugKeystore = debugKeystoreFile.exists()
+
 android {
     namespace = "com.wisedona.wisedona_360"
     compileSdk = flutter.compileSdkVersion
@@ -57,6 +67,14 @@ android {
                 storePassword = keystoreProperties["storePassword"] as String
             }
         }
+        if (hasDebugKeystore) {
+            create("ciDebug") {
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+                storeFile = debugKeystoreFile
+                storePassword = "android"
+            }
+        }
     }
 
     buildTypes {
@@ -69,12 +87,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
+            signingConfig = when {
+                hasReleaseKeystore -> signingConfigs.getByName("release")
                 // No keystore yet: debug keys keep local release builds working.
                 // Play Store will reject these, so this must be fixed before publishing.
-                signingConfigs.getByName("debug")
+                hasDebugKeystore -> signingConfigs.getByName("ciDebug")
+                else -> null
             }
         }
     }
