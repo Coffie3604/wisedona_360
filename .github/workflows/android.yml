@@ -83,8 +83,8 @@ jobs:
 
       - name: Build release APK
         run: |
-          flutter build apk --release --target-platform android-arm64 \
-            -PdebugKeystore="$HOME/.android/debug.keystore"
+          export DEBUG_KEYSTORE="$HOME/.android/debug.keystore"
+          flutter build apk --release --target-platform android-arm64
 
       - name: Report APK size
         run: |
@@ -95,8 +95,12 @@ jobs:
       - name: Verify APK is signed
         run: |
           APK=build/app/outputs/flutter-apk/app-release.apk
+          echo "--- META-INF signature entries ---"
+          unzip -l "$APK" | grep 'META-INF/' || echo "(none)"
           if ! unzip -l "$APK" | grep -qE 'META-INF/[A-Za-z0-9_-]+\.(RSA|DSA|EC)$'; then
             echo "::error::$APK is not signed and cannot be installed."
+            echo "DEBUG_KEYSTORE=$DEBUG_KEYSTORE"
+            ls -l "$HOME/.android/debug.keystore" || echo "keystore missing"
             exit 1
           fi
           echo "APK is signed."

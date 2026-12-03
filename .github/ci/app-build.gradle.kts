@@ -22,9 +22,12 @@ if (hasReleaseKeystore) {
 // implicit "debug" signing config depends on ~/.android/debug.keystore being
 // discovered, which is unreliable under `flutter build`; point at the file
 // explicitly instead. Overridable via -PdebugKeystore=/path/to/keystore.
+// `flutter build apk` does not forward -P flags to Gradle, so resolve the
+// keystore from the environment instead of a project property.
 val debugKeystoreFile = file(
     (project.findProperty("debugKeystore") as String?)
-        ?: "${System.getProperty("user.home")}/.android/debug.keystore",
+        ?: System.getenv("DEBUG_KEYSTORE")
+        ?: "${System.getenv("HOME") ?: System.getProperty("user.home")}/.android/debug.keystore",
 )
 val hasDebugKeystore = debugKeystoreFile.exists()
 
