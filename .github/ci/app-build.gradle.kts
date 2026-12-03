@@ -40,6 +40,14 @@ android {
         }
     }
 
+    lint {
+        // Plugin lint (e.g. :firebase_core:lintVitalAnalyzeRelease) can crash
+        // inside its own KDoc/FIR parser and fail the release build. Lint is
+        // not a release gate here; `flutter analyze` runs separately.
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
