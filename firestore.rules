@@ -244,7 +244,16 @@ service cloud.firestore {
     // A driver may create the record for an order assigned to them —
     // that is the settlement step. They may not edit or delete it.
     match /commissions/{orderId} {
-      allow read: if isAdmin();
+      // Admins see every split. A driver may read ONLY the splits
+      // attributed to them, which is what the worker app's Earnings tab
+      // queries (`where('driverId', ==, uid)`). Without this clause the
+      // worker's earnings screen fails with `permission-denied`.
+      //
+      // Scoping by `driverId` is what keeps the platform's margin
+      // (`commission`) private: a driver sees their own payout row, not
+      // the whole ledger. A driver cannot read another driver's split.
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.driverId == request.auth.uid);
       allow create: if isSignedIn()
         && (
           isAdmin()
