@@ -86,28 +86,45 @@ jobs:
           echo "debugKeystore=$HOME/.android/debug.keystore" >> android/gradle.properties
 
       - name: Build release APK
+        run: flutter build apk --release --target-platform android-arm64
+
+      # AGP 9 does not reliably apply a signingConfig created inside the
+      # legacy `android {}` block, so the APK can come out unsigned. Sign it
+      # explicitly with apksigner instead of depending on AGP internals.
+      - name: Sign release APK
         run: |
-          flutter build apk --release --target-platform android-arm64 2>&1 | tee build.log
-          echo "=== signing diagnostics ==="
-          grep -i "CI signing" build.log || echo "(no CI signing line in gradle output)"
           APK=build/app/outputs/flutter-apk/app-release.apk
           if unzip -l "$APK" | grep -qE 'META-INF/[A-Za-z0-9_-]+\.(RSA|DSA|EC)$'; then
-            echo "APK is signed."
-          else
-            echo "::error::APK is UNSIGNED right after the build step."
-            echo "--- gradle.properties seen by gradle ---"
-            cat android/gradle.properties
-            echo "--- keystore ---"
-            ls -l "$HOME/.android/debug.keystore"
-            echo "--- app build.gradle.kts signing block ---"
-            grep -n -A3 "signingConfigs\|ciDebug\|debugKeystore" android/app/build.gradle.kts | head -40
-            exit 1
+            echo "APK already signed by Gradle; leaving it alone."
+            exit 0
           fi
+          echo "APK is unsigned; signing with the debug keystore."
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          echo "Using build-tools: $BT"
+          "$BT/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out "${APK}.signed" \
+            "$APK"
+          mv "${APK}.signed" "$APK"
+          "$BT/apksigner" verify --print-certs "$APK" | head -5
 
       - name: Report APK size
         run: |
           ls -lh build/app/outputs/flutter-apk/*.apk
           du -h build/app/outputs/flutter-apk/app-release.apk
+
+      # Fail loudly instead of uploading an uninstallable artifact.
+      - name: Verify APK is signed
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          if ! unzip -l "$APK" | grep -qE 'META-INF/[A-Za-z0-9_-]+\.(RSA|DSA|EC)$'; then
+            echo "::error::$APK is not signed and cannot be installed."
+            exit 1
+          fi
+          echo "APK is signed."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
