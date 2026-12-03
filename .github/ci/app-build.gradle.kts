@@ -30,6 +30,10 @@ val debugKeystoreFile = file(
         ?: "${System.getenv("HOME") ?: System.getProperty("user.home")}/.android/debug.keystore",
 )
 val hasDebugKeystore = debugKeystoreFile.exists()
+logger.lifecycle(
+    "CI signing: releaseKeystore=$hasReleaseKeystore debugKeystore=$hasDebugKeystore " +
+        "path=${debugKeystoreFile.absolutePath}",
+)
 
 android {
     namespace = "com.wisedona.wisedona_360"

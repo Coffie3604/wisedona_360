@@ -80,11 +80,13 @@ jobs:
             -alias androiddebugkey \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
+          # `flutter build` sanitizes the env it hands to Gradle, so an
+          # exported DEBUG_KEYSTORE never arrives. gradle.properties is
+          # always read, so record the path there instead.
+          echo "debugKeystore=$HOME/.android/debug.keystore" >> android/gradle.properties
 
       - name: Build release APK
-        run: |
-          export DEBUG_KEYSTORE="$HOME/.android/debug.keystore"
-          flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64
 
       - name: Report APK size
         run: |
