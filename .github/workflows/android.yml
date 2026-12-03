@@ -67,6 +67,20 @@ jobs:
           EOF
           rm -rf android/app/src/main/cpp
 
+      # AGP falls back to the debug signing config when android/key.properties
+      # is absent. That config needs ~/.android/debug.keystore, which the
+      # runner does not ship -- without it AGP emits an UNSIGNED apk that
+      # cannot be installed. Generate the keystore up front.
+      - name: Create debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
       - name: Build release APK
         run: flutter build apk --release --target-platform android-arm64
 
@@ -74,6 +88,16 @@ jobs:
         run: |
           ls -lh build/app/outputs/flutter-apk/*.apk
           du -h build/app/outputs/flutter-apk/app-release.apk
+
+      # Fail loudly instead of uploading an uninstallable artifact.
+      - name: Verify APK is signed
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          if ! unzip -l "$APK" | grep -qE 'META-INF/[A-Za-z0-9_-]+\.(RSA|DSA|EC)$'; then
+            echo "::error::$APK is not signed and cannot be installed."
+            exit 1
+          fi
+          echo "APK is signed."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
