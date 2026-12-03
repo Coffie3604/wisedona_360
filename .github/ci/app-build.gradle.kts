@@ -101,6 +101,10 @@ android {
                 hasDebugKeystore -> signingConfigs.getByName("ciDebug")
                 else -> null
             }
+            logger.lifecycle(
+                "CI signing: release buildType signingConfig=" +
+                    (signingConfig?.name ?: "NONE"),
+            )
         }
     }
 }

@@ -86,26 +86,28 @@ jobs:
           echo "debugKeystore=$HOME/.android/debug.keystore" >> android/gradle.properties
 
       - name: Build release APK
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          flutter build apk --release --target-platform android-arm64 2>&1 | tee build.log
+          echo "=== signing diagnostics ==="
+          grep -i "CI signing" build.log || echo "(no CI signing line in gradle output)"
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          if unzip -l "$APK" | grep -qE 'META-INF/[A-Za-z0-9_-]+\.(RSA|DSA|EC)$'; then
+            echo "APK is signed."
+          else
+            echo "::error::APK is UNSIGNED right after the build step."
+            echo "--- gradle.properties seen by gradle ---"
+            cat android/gradle.properties
+            echo "--- keystore ---"
+            ls -l "$HOME/.android/debug.keystore"
+            echo "--- app build.gradle.kts signing block ---"
+            grep -n -A3 "signingConfigs\|ciDebug\|debugKeystore" android/app/build.gradle.kts | head -40
+            exit 1
+          fi
 
       - name: Report APK size
         run: |
           ls -lh build/app/outputs/flutter-apk/*.apk
           du -h build/app/outputs/flutter-apk/app-release.apk
-
-      # Fail loudly instead of uploading an uninstallable artifact.
-      - name: Verify APK is signed
-        run: |
-          APK=build/app/outputs/flutter-apk/app-release.apk
-          echo "--- META-INF signature entries ---"
-          unzip -l "$APK" | grep 'META-INF/' || echo "(none)"
-          if ! unzip -l "$APK" | grep -qE 'META-INF/[A-Za-z0-9_-]+\.(RSA|DSA|EC)$'; then
-            echo "::error::$APK is not signed and cannot be installed."
-            echo "DEBUG_KEYSTORE=$DEBUG_KEYSTORE"
-            ls -l "$HOME/.android/debug.keystore" || echo "keystore missing"
-            exit 1
-          fi
-          echo "APK is signed."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
