@@ -82,6 +82,7 @@ class Product {
     required this.price,
     required this.unit,
     required this.emoji,
+    required this.seller,
   });
 
   final String id;
@@ -90,6 +91,13 @@ class Product {
   final double price;
   final String unit;
   final String emoji;
+
+  /// The shop that stocks this item.
+  ///
+  /// A mart order is collected from the seller, not from the customer, so the
+  /// worker needs this to know where to pick the goods up. It becomes the
+  /// order's `pickup` when the cart is checked out.
+  final String seller;
 }
 
 class CartLine {

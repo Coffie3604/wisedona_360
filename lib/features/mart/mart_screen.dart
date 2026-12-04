@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/data/app_repository.dart';
 import '../../core/data/app_scope.dart';
 import '../../core/models/models.dart';
+import '../../core/models/order.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 
@@ -30,36 +31,61 @@ class _MartScreenState extends State<MartScreen> {
       ? AppRepository.products
       : AppRepository.products.where((p) => p.category == _category).toList();
 
-  void _checkout() {
+  Future<void> _checkout() async {
     final repo = AppScope.of(context);
     if (repo.cartLines.isEmpty) return;
-    final total = repo.cartTotal;
-    final ok = repo.charge(
-      total,
-      title: 'WiseMarket Order',
-      subtitle: '${repo.cartCount} items',
-    );
+
+    // A cart can span several shops, so it is split into one order per seller.
+    // Each order is collected from that seller and delivered to the customer,
+    // which is what puts a mart job in a worker's feed.
+    final bySeller = <String, List<CartLine>>{};
+    for (final line in repo.cartLines) {
+      bySeller.putIfAbsent(line.product.seller, () => []).add(line);
+    }
+
+    const dropoff = 'Deliver to my saved address';
+    final placed = <String>[];
+    var failed = false;
+
+    for (final entry in bySeller.entries) {
+      final seller = entry.key;
+      final lines = entry.value;
+      final subtotal = lines.fold<double>(0, (sum, l) => sum + l.subtotal);
+      final count = lines.fold<int>(0, (sum, l) => sum + l.quantity);
+      final summary = lines.length == 1
+          ? '${lines.first.product.name} × ${lines.first.quantity}'
+          : '$count items';
+
+      final order = await repo.placeOrder(
+        kind: OrderKind.mart,
+        title: 'WiseMarket — $summary',
+        pickup: seller,
+        dropoff: dropoff,
+        fare: subtotal,
+      );
+      if (order == null) {
+        failed = true;
+        break;
+      }
+      placed.add(order.id);
+    }
+
     if (!mounted) return;
-    if (!ok) {
+    if (failed) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Insufficient wallet balance')),
       );
       return;
     }
-    repo.recordActivity(
-      ActivityItem(
-        id: 'a_${DateTime.now().microsecondsSinceEpoch}',
-        title: 'WiseMarket Order',
-        subtitle: '${repo.cartCount} items',
-        kind: ActivityKind.mart,
-        timestamp: DateTime.now(),
-        amount: total,
-      ),
-    );
+
     repo.clearCart();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Order placed — ${cedis(total)}'),
+        content: Text(
+          placed.length == 1
+              ? 'Order placed — finding a mart runner'
+              : '${placed.length} orders placed — finding mart runners',
+        ),
         backgroundColor: AppColors.success,
       ),
     );

@@ -799,6 +799,7 @@ class AppRepository extends ChangeNotifier {
       price: 62.0,
       unit: 'bag',
       emoji: '🍚',
+      seller: 'Makola Fresh Market',
     ),
     Product(
       id: 'p2',
@@ -807,6 +808,7 @@ class AppRepository extends ChangeNotifier {
       price: 48.5,
       unit: 'bottle',
       emoji: '🫗',
+      seller: 'Makola Fresh Market',
     ),
     Product(
       id: 'p3',
@@ -815,6 +817,7 @@ class AppRepository extends ChangeNotifier {
       price: 18.0,
       unit: 'kg',
       emoji: '🍅',
+      seller: 'Makola Fresh Market',
     ),
     Product(
       id: 'p4',
@@ -823,6 +826,7 @@ class AppRepository extends ChangeNotifier {
       price: 22.0,
       unit: 'bunch',
       emoji: '🍌',
+      seller: 'Makola Fresh Market',
     ),
     Product(
       id: 'p5',
@@ -831,6 +835,7 @@ class AppRepository extends ChangeNotifier {
       price: 55.0,
       unit: 'kg',
       emoji: '🐟',
+      seller: 'Makola Fresh Market',
     ),
     Product(
       id: 'p6',
@@ -839,6 +844,7 @@ class AppRepository extends ChangeNotifier {
       price: 70.0,
       unit: 'bird',
       emoji: '🍗',
+      seller: 'Makola Fresh Market',
     ),
     Product(
       id: 'p7',
@@ -847,6 +853,7 @@ class AppRepository extends ChangeNotifier {
       price: 25.0,
       unit: 'pack',
       emoji: '💧',
+      seller: 'Makola Fresh Market',
     ),
     Product(
       id: 'p8',
@@ -855,6 +862,7 @@ class AppRepository extends ChangeNotifier {
       price: 12.0,
       unit: 'bag',
       emoji: '🥤',
+      seller: 'Makola Fresh Market',
     ),
     Product(
       id: 'p9',
@@ -863,6 +871,7 @@ class AppRepository extends ChangeNotifier {
       price: 180.0,
       unit: 'piece',
       emoji: '👔',
+      seller: 'Osu Fashion House',
     ),
     Product(
       id: 'p10',
@@ -871,6 +880,7 @@ class AppRepository extends ChangeNotifier {
       price: 240.0,
       unit: 'piece',
       emoji: '👗',
+      seller: 'Osu Fashion House',
     ),
     Product(
       id: 'p11',
@@ -879,6 +889,7 @@ class AppRepository extends ChangeNotifier {
       price: 150.0,
       unit: 'piece',
       emoji: '👖',
+      seller: 'Osu Fashion House',
     ),
     Product(
       id: 'p12',
@@ -887,6 +898,7 @@ class AppRepository extends ChangeNotifier {
       price: 120.0,
       unit: 'pair',
       emoji: '👡',
+      seller: 'Osu Fashion House',
     ),
     Product(
       id: 'p13',
@@ -895,6 +907,7 @@ class AppRepository extends ChangeNotifier {
       price: 1450.0,
       unit: 'piece',
       emoji: '📱',
+      seller: 'Circle Phone Hub',
     ),
     Product(
       id: 'p14',
@@ -903,6 +916,7 @@ class AppRepository extends ChangeNotifier {
       price: 180.0,
       unit: 'piece',
       emoji: '🔋',
+      seller: 'Circle Phone Hub',
     ),
     Product(
       id: 'p15',
@@ -911,6 +925,7 @@ class AppRepository extends ChangeNotifier {
       price: 85.0,
       unit: 'piece',
       emoji: '🔌',
+      seller: 'Circle Phone Hub',
     ),
     Product(
       id: 'p16',
@@ -919,6 +934,7 @@ class AppRepository extends ChangeNotifier {
       price: 45.0,
       unit: 'piece',
       emoji: '🛡️',
+      seller: 'Circle Phone Hub',
     ),
     Product(
       id: 'p17',
@@ -927,6 +943,7 @@ class AppRepository extends ChangeNotifier {
       price: 4200.0,
       unit: 'piece',
       emoji: '💻',
+      seller: 'Circle Phone Hub',
     ),
     Product(
       id: 'p18',
@@ -935,6 +952,7 @@ class AppRepository extends ChangeNotifier {
       price: 95.0,
       unit: 'piece',
       emoji: '🖱️',
+      seller: 'Circle Phone Hub',
     ),
     Product(
       id: 'p19',
@@ -943,6 +961,7 @@ class AppRepository extends ChangeNotifier {
       price: 320.0,
       unit: 'piece',
       emoji: '⌨️',
+      seller: 'Circle Phone Hub',
     ),
     Product(
       id: 'p20',
@@ -951,6 +970,7 @@ class AppRepository extends ChangeNotifier {
       price: 1650.0,
       unit: 'piece',
       emoji: '🖥️',
+      seller: 'Circle Phone Hub',
     ),
     Product(
       id: 'p21',
@@ -959,6 +979,7 @@ class AppRepository extends ChangeNotifier {
       price: 2800.0,
       unit: 'piece',
       emoji: '📺',
+      seller: 'Accra Electronics Mart',
     ),
     Product(
       id: 'p22',
@@ -967,6 +988,7 @@ class AppRepository extends ChangeNotifier {
       price: 260.0,
       unit: 'piece',
       emoji: '🔊',
+      seller: 'Accra Electronics Mart',
     ),
     Product(
       id: 'p23',
@@ -975,6 +997,7 @@ class AppRepository extends ChangeNotifier {
       price: 340.0,
       unit: 'piece',
       emoji: '🎧',
+      seller: 'Accra Electronics Mart',
     ),
     Product(
       id: 'p24',
@@ -983,6 +1006,7 @@ class AppRepository extends ChangeNotifier {
       price: 3200.0,
       unit: 'piece',
       emoji: '📷',
+      seller: 'Accra Electronics Mart',
     ),
     Product(
       id: 'p25',
@@ -991,6 +1015,7 @@ class AppRepository extends ChangeNotifier {
       price: 3400.0,
       unit: 'piece',
       emoji: '🧊',
+      seller: 'Accra Home Appliances',
     ),
     Product(
       id: 'p26',
@@ -999,6 +1024,7 @@ class AppRepository extends ChangeNotifier {
       price: 780.0,
       unit: 'piece',
       emoji: '📻',
+      seller: 'Accra Home Appliances',
     ),
     Product(
       id: 'p27',
@@ -1007,6 +1033,7 @@ class AppRepository extends ChangeNotifier {
       price: 140.0,
       unit: 'piece',
       emoji: '🫖',
+      seller: 'Accra Home Appliances',
     ),
     Product(
       id: 'p28',
@@ -1015,6 +1042,7 @@ class AppRepository extends ChangeNotifier {
       price: 220.0,
       unit: 'piece',
       emoji: '🌀',
+      seller: 'Accra Home Appliances',
     ),
     Product(
       id: 'p29',
@@ -1023,6 +1051,7 @@ class AppRepository extends ChangeNotifier {
       price: 450.0,
       unit: 'piece',
       emoji: '🟫',
+      seller: 'Accra Interior Studio',
     ),
     Product(
       id: 'p30',
@@ -1031,6 +1060,7 @@ class AppRepository extends ChangeNotifier {
       price: 280.0,
       unit: 'piece',
       emoji: '💡',
+      seller: 'Accra Interior Studio',
     ),
     Product(
       id: 'p31',
@@ -1039,6 +1069,7 @@ class AppRepository extends ChangeNotifier {
       price: 360.0,
       unit: 'piece',
       emoji: '🪞',
+      seller: 'Accra Interior Studio',
     ),
     Product(
       id: 'p32',
@@ -1047,6 +1078,7 @@ class AppRepository extends ChangeNotifier {
       price: 190.0,
       unit: 'set',
       emoji: '🪟',
+      seller: 'Accra Interior Studio',
     ),
   ];
 
