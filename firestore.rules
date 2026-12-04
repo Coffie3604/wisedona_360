@@ -163,10 +163,19 @@ service cloud.firestore {
             && request.resource.data.driverId == request.auth.uid
             && request.resource.data.status == 'accepted'
           )
-          // Driver progressing an order already assigned to them.
+          // Driver progressing an order already assigned to them. The
+          // transition is constrained to the legal forward step so a
+          // crafted client cannot jump accepted -> completed (skipping
+          // inProgress) or rewind a job to pending for someone else.
           || (
             isVerifiedDriver()
             && resource.data.driverId == request.auth.uid
+            && (
+              (resource.data.status == 'accepted'
+                && request.resource.data.status == 'inProgress')
+              || (resource.data.status == 'inProgress'
+                && request.resource.data.status == 'completed')
+            )
           )
           // Admin override.
           || isAdmin()

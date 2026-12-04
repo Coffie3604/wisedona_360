@@ -197,3 +197,88 @@ describe('commissions read scoping (worker earnings)', () => {
     await assertFails(db.doc('commissions/c6').get());
   });
 });
+
+describe('driver order status transitions (worker app)', () => {
+  const uid = 'worker-uid-30';
+
+  // An order already assigned to `uid`, in the given status.
+  function assignedOrder(status, overrides = {}) {
+    return {
+      customerId: 'customer-1',
+      driverId: uid,
+      driverName: 'Worker Driver',
+      kind: 'delivery',
+      status,
+      fare: 12.5,
+      commissionRate: 0.18,
+      createdAt: new Date(),
+      ...overrides,
+    };
+  }
+
+  async function seed(status) {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      // isVerifiedDriver() reads the driver doc, so the actor must exist
+      // and be verified for the positive cases to be meaningful.
+      await ctx.firestore().doc(`drivers/${uid}`).set(
+        workerDriverDoc(uid, { verified: true })
+      );
+      await ctx.firestore().doc('orders/o1').set(assignedOrder(status));
+    });
+  }
+
+  test('driver may advance accepted -> inProgress', async () => {
+    await seed('accepted');
+    const db = testEnv.authenticatedContext(uid).firestore();
+    await assertSucceeds(
+      db.doc('orders/o1').update({ status: 'inProgress' })
+    );
+  });
+
+  test('driver may advance inProgress -> completed', async () => {
+    await seed('inProgress');
+    const db = testEnv.authenticatedContext(uid).firestore();
+    await assertSucceeds(
+      db.doc('orders/o1').update({ status: 'completed' })
+    );
+  });
+
+  test('driver may NOT skip accepted -> completed', async () => {
+    await seed('accepted');
+    const db = testEnv.authenticatedContext(uid).firestore();
+    await assertFails(
+      db.doc('orders/o1').update({ status: 'completed' })
+    );
+  });
+
+  test('driver may NOT rewind inProgress -> accepted', async () => {
+    await seed('inProgress');
+    const db = testEnv.authenticatedContext(uid).firestore();
+    await assertFails(
+      db.doc('orders/o1').update({ status: 'accepted' })
+    );
+  });
+
+  test('driver may NOT rewind a job to pending', async () => {
+    await seed('inProgress');
+    const db = testEnv.authenticatedContext(uid).firestore();
+    await assertFails(
+      db.doc('orders/o1').update({ status: 'pending' })
+    );
+  });
+
+  test('driver may NOT progress another driver\'s order', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc(`drivers/${uid}`).set(
+        workerDriverDoc(uid, { verified: true })
+      );
+      await ctx.firestore().doc('orders/o2').set(
+        assignedOrder('accepted', { driverId: 'someone-else' })
+      );
+    });
+    const db = testEnv.authenticatedContext(uid).firestore();
+    await assertFails(
+      db.doc('orders/o2').update({ status: 'inProgress' })
+    );
+  });
+});
