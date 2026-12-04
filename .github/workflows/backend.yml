@@ -11,6 +11,7 @@ on:
       - "firestore.indexes.json"
       - "firestore.rules"
       - "firebase.json"
+      - "rules_test/**"
       - ".github/workflows/backend.yml"
   pull_request:
     branches: [main]
@@ -18,6 +19,7 @@ on:
       - "firestore.indexes.json"
       - "firestore.rules"
       - "firebase.json"
+      - "rules_test/**"
       - ".github/workflows/backend.yml"
   workflow_dispatch:
 
@@ -56,3 +58,13 @@ jobs:
           firebase --version
           firebase emulators:exec --only firestore --project demo-wisedona \
             'echo "rules compiled successfully"' 2>&1 | tail -20
+
+      # The rules test suite existed but was never run by CI, and its npm
+      # script pointed at jest while the tests use node:test. These tests
+      # assert the worker app's actual access paths (driver registration,
+      # the isVerifiedDriver gate, and commissions read scoping).
+      - name: Run Firestore rules tests
+        working-directory: rules_test
+        run: |
+          npm ci
+          npm test 2>&1 | tail -40

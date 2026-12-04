@@ -134,3 +134,66 @@ describe('isVerifiedDriver gate', () => {
     );
   });
 });
+
+// The worker app's Earnings tab reads `commissions` (watchEarnings /
+// watchLifetimePayout). Drivers must see their OWN splits only -- a split
+// carries `commission`, the platform margin, which must not leak.
+describe('commissions read scoping (worker earnings)', () => {
+  function split(driverId, overrides = {}) {
+    return {
+      orderId: 'o1',
+      driverId,
+      customerId: 'cust-1',
+      fare: 10,
+      commission: 1.8,
+      driverPayout: 8.2,
+      settledAt: new Date(),
+      ...overrides,
+    };
+  }
+
+  test('driver CAN read their own commission split', async () => {
+    const uid = 'worker-uid-8';
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('commissions/c1').set(split(uid));
+    });
+
+    const db = testEnv.authenticatedContext(uid).firestore();
+    await assertSucceeds(db.doc('commissions/c1').get());
+  });
+
+  test("driver CANNOT read another driver's commission split", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('commissions/c2').set(split('other-driver'));
+    });
+
+    const db = testEnv.authenticatedContext('worker-uid-9').firestore();
+    await assertFails(db.doc('commissions/c2').get());
+  });
+
+  test('driver CANNOT list the whole commissions collection', async () => {
+    const uid = 'worker-uid-10';
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('commissions/c3').set(split(uid));
+      await ctx.firestore().doc('commissions/c4').set(split('other-driver'));
+    });
+
+    const db = testEnv.authenticatedContext(uid).firestore();
+    await assertFails(db.collection('commissions').get());
+  });
+
+  test('driver CANNOT write a commission split', async () => {
+    const uid = 'worker-uid-11';
+    const db = testEnv.authenticatedContext(uid).firestore();
+    await assertFails(db.doc('commissions/c5').set(split(uid)));
+  });
+
+  test('unauthenticated user CANNOT read a commission split', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc('commissions/c6').set(split('worker-uid-12'));
+    });
+
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(db.doc('commissions/c6').get());
+  });
+});

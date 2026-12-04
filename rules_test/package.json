@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project wisedona-rules-test 'jest --runInBand'"
+    "test": "firebase emulators:exec --only firestore --project wisedona-rules-test 'node --test drivers.test.js'"
   },
   "keywords": [],
   "type": "commonjs",
