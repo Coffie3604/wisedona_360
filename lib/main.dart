@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/data/app_repository.dart';
 import 'core/data/app_scope.dart';
+import 'core/data/firestore_service.dart';
 import 'core/firebase/auth_service.dart';
 import 'core/firebase/firebase_options.dart';
 import 'core/theme/app_theme.dart';
@@ -16,24 +17,30 @@ Future<void> main() async {
   // config) the app still runs in local demo mode rather than showing a blank
   // screen.
   AuthService? auth;
+  FirestoreService? cloud;
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
     auth = AuthService();
+    cloud = FirestoreService();
   } catch (e) {
     debugPrint('Firebase init failed, running in local mode: $e');
   }
 
-  runApp(WisedonaApp(authService: auth));
+  runApp(WisedonaApp(authService: auth, firestoreService: cloud));
 }
 
 /// Root widget: owns the repository and routes between auth and the shell.
 class WisedonaApp extends StatefulWidget {
-  const WisedonaApp({super.key, this.authService});
+  const WisedonaApp({super.key, this.authService, this.firestoreService});
 
   /// When null the app runs in local demo mode (used by widget tests).
   final AuthService? authService;
+
+  /// Shared Firestore backend. Null in local demo mode, which keeps widget
+  /// tests hermetic.
+  final FirestoreService? firestoreService;
 
   @override
   State<WisedonaApp> createState() => _WisedonaAppState();
@@ -47,6 +54,7 @@ class _WisedonaAppState extends State<WisedonaApp> {
   void initState() {
     super.initState();
     _repo.authService = widget.authService;
+    _repo.firestoreService = widget.firestoreService;
     _repo.load();
   }
 

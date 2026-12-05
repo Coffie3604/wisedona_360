@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/data/app_repository.dart';
 import '../../core/data/app_scope.dart';
 import '../../core/models/models.dart';
+import '../../core/models/order.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import '../../core/services/places_service.dart';
+import '../../core/services/routes_service.dart';
 import '../../core/widgets/place_autocomplete_field.dart';
 
 /// Book Delivery: parcel details, recipient, tier selection and booking.
@@ -27,13 +29,47 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   PlaceDetails? _pickupCoords;
   PlaceDetails? _dropoffCoords;
 
+  final _routes = RoutesService.fromEnvironment();
+
+  /// Road distance in km, resolved from the Routes API. Zero until both
+  /// endpoints are known, in which case the tier's base fare applies.
+  double _distanceKm = 0;
+  bool _resolvingRoute = false;
+
   @override
   void dispose() {
     _pickup.dispose();
     _dropoff.dispose();
     _recipient.dispose();
     _phone.dispose();
+    _routes.dispose();
     super.dispose();
+  }
+
+  /// Resolves the road distance between pickup and drop-off.
+  ///
+  /// Falls back to the tier's base fare when the Routes API is unconfigured or
+  /// returns no route, so a missing API key never blocks a booking.
+  Future<void> _resolveRoute() async {
+    final pickup = _pickupCoords;
+    final dropoff = _dropoffCoords;
+    if (pickup == null || dropoff == null) return;
+
+    setState(() => _resolvingRoute = true);
+    try {
+      final route = await _routes.estimateRoute(
+        originLat: pickup.latitude,
+        originLng: pickup.longitude,
+        destLat: dropoff.latitude,
+        destLng: dropoff.longitude,
+      );
+      if (!mounted) return;
+      if (route != null) setState(() => _distanceKm = route.distanceKm);
+    } on RoutesException {
+      // Keep the base fare rather than surfacing a hard error.
+    } finally {
+      if (mounted) setState(() => _resolvingRoute = false);
+    }
   }
 
   Future<void> _book() async {
@@ -44,18 +80,6 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       return;
     }
     final repo = AppScope.of(context);
-    final ok = repo.charge(
-      _selected.baseFare,
-      title: 'Delivery to ${_dropoff.text.trim()}',
-      subtitle: _selected.name,
-    );
-    if (!mounted) return;
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Insufficient wallet balance')),
-      );
-      return;
-    }
     final pickup = _pickupCoords;
     final dropoff = _dropoffCoords;
     final coordLabel = dropoff == null
@@ -66,24 +90,31 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         ? ''
         : ' • from ${pickup.latitude.toStringAsFixed(4)}, '
               '${pickup.longitude.toStringAsFixed(4)}';
-    repo.recordActivity(
-      ActivityItem(
-        id: 'a_${DateTime.now().microsecondsSinceEpoch}',
-        title: 'Delivery to ${_dropoff.text.trim()}',
-        subtitle:
-            '${_selected.name} • ${_recipient.text.trim()}'
-            '$coordLabel$pickupLabel',
-        kind: ActivityKind.delivery,
-        timestamp: DateTime.now(),
-        amount: _selected.baseFare,
-      ),
+
+    final fare = _selected.fareFor(_distanceKm);
+
+    // placeOrder charges the wallet itself and publishes the order to the
+    // dispatch feed — do not charge here as well, or the customer pays twice.
+    final order = await repo.placeOrder(
+      kind: OrderKind.delivery,
+      title: 'Delivery to ${_dropoff.text.trim()}',
+      pickup: _pickup.text.trim(),
+      dropoff: '${_dropoff.text.trim()} • ${_recipient.text.trim()}'
+          '$coordLabel$pickupLabel',
+      fare: fare,
+      optionId: _selected.name,
+      distanceKm: _distanceKm,
     );
     if (!mounted) return;
+    if (order == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Insufficient wallet balance')),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          '${_selected.name} booked — ${cedis(_selected.baseFare)}',
-        ),
+        content: Text('${_selected.name} booked — ${cedis(fare)}'),
         backgroundColor: AppColors.success,
       ),
     );
@@ -112,7 +143,10 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             controller: _pickup,
             labelText: 'Pickup address',
             prefixIcon: Icons.circle,
-            onPlaceSelected: (place) => _pickupCoords = place,
+            onPlaceSelected: (place) {
+              _pickupCoords = place;
+              _resolveRoute();
+            },
           ),
           const SizedBox(height: 12),
           PlaceAutocompleteField(
@@ -120,7 +154,10 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             labelText: 'Delivery address',
             hintText: 'e.g. Osu, Accra',
             prefixIcon: Icons.location_on_outlined,
-            onPlaceSelected: (place) => _dropoffCoords = place,
+            onPlaceSelected: (place) {
+              _dropoffCoords = place;
+              _resolveRoute();
+            },
           ),
           const SizedBox(height: 12),
           TextField(
@@ -151,16 +188,41 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               child: _DeliveryTile(
                 option: option,
                 selected: option.id == _selected.id,
+                distanceKm: _distanceKm,
                 onTap: () => setState(() => _selected = option),
               ),
             ),
           ),
           const SizedBox(height: 16),
+          if (_resolvingRoute)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 10),
+                  Text(
+                    'Calculating road distance…',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           FilledButton.icon(
             onPressed: _book,
             icon: const Icon(Icons.delivery_dining),
+            // Show the fare that will actually be charged: distance-based once
+            // the route resolves, otherwise the tier's base fare.
             label: Text(
-              'Book ${_selected.name} — ${cedis(_selected.baseFare)}',
+              'Book ${_selected.name} — '
+              '${cedis(_selected.fareFor(_distanceKm))}',
             ),
           ),
         ],
@@ -174,11 +236,15 @@ class _DeliveryTile extends StatelessWidget {
     required this.option,
     required this.selected,
     required this.onTap,
+    this.distanceKm = 0,
   });
 
   final DeliveryOption option;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Road distance used to price this tier; zero falls back to base fare.
+  final double distanceKm;
 
   IconData get _icon => switch (option.icon) {
     'bike' => Icons.two_wheeler,
@@ -238,7 +304,7 @@ class _DeliveryTile extends StatelessWidget {
                 ),
               ),
               Text(
-                cedis(option.baseFare),
+                cedis(option.fareFor(distanceKm)),
                 style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,

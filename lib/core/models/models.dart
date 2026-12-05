@@ -62,6 +62,7 @@ class DeliveryOption {
     required this.description,
     required this.icon,
     required this.baseFare,
+    required this.perKm,
     required this.etaMinutes,
   });
 
@@ -70,7 +71,13 @@ class DeliveryOption {
   final String description;
   final String icon;
   final double baseFare;
+
+  /// Charge per kilometre of road distance, on top of [baseFare].
+  final double perKm;
   final int etaMinutes;
+
+  /// Fare for a trip of [km] kilometres.
+  double fareFor(double km) => baseFare + (perKm * km);
 }
 
 /// A WiseMarket product.

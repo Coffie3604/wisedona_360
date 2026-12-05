@@ -266,6 +266,14 @@ class Driver {
   /// Whether this worker may accept work of [kind].
   bool canFulfil(OrderKind kind) => types.contains(workerTypeFor(kind));
 
+  /// The value stored in `orders.driverId` and `commissions.driverId`.
+  ///
+  /// This is the owning **auth uid**, not [id]. Security rules authorise the
+  /// accept write with `request.resource.data.driverId == request.auth.uid`,
+  /// so writing [id] here would be rejected with permission-denied. Falls back
+  /// to [id] only for legacy seed documents that predate the `uid` field.
+  String get ownerId => uid ?? id;
+
   Driver copyWith({
     bool? isOnline,
     int? tripsCompleted,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart' show User;
@@ -63,6 +64,9 @@ class AppRepository extends ChangeNotifier {
     } catch (e) {
       debugPrint('AppRepository.load failed: $e');
     }
+    // A returning user is restored from disk without going through sign-in,
+    // so the remote feed has to be started here as well.
+    watchRemoteOrders();
     notifyListeners();
   }
 
@@ -158,6 +162,46 @@ class AppRepository extends ChangeNotifier {
   set firestoreService(FirestoreService? value) => _cloud = value;
   FirestoreService? get firestore => _cloud;
 
+  /// Live subscription to this customer's orders in Firestore.
+  ///
+  /// Without it the customer app is write-only: it would push orders to the
+  /// shared database but never see a worker accept or complete one. Cancelled
+  /// on sign-out and in [dispose] so a stale stream cannot leak.
+  StreamSubscription<List<Order>>? _remoteOrders;
+
+  /// Starts (or restarts) the remote order feed for the signed-in customer.
+  ///
+  /// Safe to call repeatedly: an existing subscription is cancelled first so
+  /// re-authenticating as a different user does not merge two feeds.
+  void watchRemoteOrders() {
+    _remoteOrders?.cancel();
+    _remoteOrders = null;
+    final cloud = _cloud;
+    final uid = _user?.id;
+    if (cloud == null || uid == null) return;
+    _remoteOrders = cloud.watchCustomerOrders(uid).listen(
+      _mergeRemoteOrders,
+      onError: (Object e) =>
+          debugPrint('AppRepository.watchRemoteOrders failed: $e'),
+    );
+  }
+
+  /// Folds a remote snapshot into [_orders].
+  ///
+  /// Remote records win on conflict because the worker app owns dispatch
+  /// state. Local orders the server has not echoed yet are preserved, so an
+  /// order placed a moment ago does not vanish from the list.
+  void _mergeRemoteOrders(List<Order> remote) {
+    final remoteIds = {for (final o in remote) o.id};
+    final pendingLocal =
+        _orders.where((o) => !remoteIds.contains(o.id)).toList(growable: false);
+    _orders
+      ..clear()
+      ..addAll(remote)
+      ..addAll(pendingLocal);
+    notifyListeners();
+  }
+
   /// Payment rail used for top-ups and driver payouts. Defaults to the mock so
   /// the app runs end-to-end without provider credentials; a production build
   /// injects a Paystack or Hubtel gateway here.
@@ -168,6 +212,8 @@ class AppRepository extends ChangeNotifier {
     if (fbUser == null) {
       if (_user == null) return;
       _user = null;
+      _remoteOrders?.cancel();
+      _remoteOrders = null;
       _persistUser();
       notifyListeners();
       return;
@@ -181,6 +227,7 @@ class AppRepository extends ChangeNotifier {
       email: fbUser.email ?? '',
     );
     _persistUser();
+    watchRemoteOrders();
     notifyListeners();
   }
 
@@ -249,6 +296,8 @@ class AppRepository extends ChangeNotifier {
   Future<void> signOut() async {
     await _auth?.signOut();
     _user = null;
+    _remoteOrders?.cancel();
+    _remoteOrders = null;
     await _persistUser();
     notifyListeners();
   }
@@ -491,14 +540,14 @@ class AppRepository extends ChangeNotifier {
     if (cloud != null) {
       final won = await cloud.acceptOrder(
         orderId: orderId,
-        driverId: driver.id,
+        driverId: driver.ownerId,
         driverName: driver.name,
       );
       if (!won) return false;
     }
     _orders[index] = order.copyWith(
       status: OrderStatus.accepted,
-      driverId: driver.id,
+      driverId: driver.ownerId,
       driverName: driver.name,
     );
     notifyListeners();
@@ -771,6 +820,7 @@ class AppRepository extends ChangeNotifier {
       description: 'Small parcels, fastest',
       icon: 'bike',
       baseFare: 15.00,
+      perKm: 2.00,
       etaMinutes: 25,
     ),
     DeliveryOption(
@@ -779,6 +829,7 @@ class AppRepository extends ChangeNotifier {
       description: 'Medium boxes up to 20 kg',
       icon: 'car',
       baseFare: 30.00,
+      perKm: 3.50,
       etaMinutes: 40,
     ),
     DeliveryOption(
@@ -787,6 +838,7 @@ class AppRepository extends ChangeNotifier {
       description: 'Bulk items up to 200 kg',
       icon: 'van',
       baseFare: 75.00,
+      perKm: 5.00,
       etaMinutes: 60,
     ),
   ];
@@ -1087,4 +1139,11 @@ class AppRepository extends ChangeNotifier {
     SavedPlace(label: 'Work', address: 'Airport City, Accra', icon: 'work'),
     SavedPlace(label: 'Kotoka Airport', address: 'Accra (ACC)', icon: 'plane'),
   ];
+
+  @override
+  void dispose() {
+    _remoteOrders?.cancel();
+    _remoteOrders = null;
+    super.dispose();
+  }
 }

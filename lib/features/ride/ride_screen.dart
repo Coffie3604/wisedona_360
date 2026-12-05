@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/data/app_repository.dart';
 import '../../core/data/app_scope.dart';
 import '../../core/models/models.dart';
+import '../../core/models/order.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/places_service.dart';
+import '../../core/services/routes_service.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/place_autocomplete_field.dart';
 
@@ -24,11 +26,50 @@ class _RideScreenState extends State<RideScreen> {
   PlaceDetails? _pickupCoords;
   PlaceDetails? _dropoffCoords;
 
+  final _routes = RoutesService.fromEnvironment();
+  bool _resolvingRoute = false;
+
+  /// True once a real road distance has been resolved from both coordinates.
+  /// Until then the slider is shown so the customer can still get an estimate.
+  bool _hasRealRoute = false;
+
   @override
   void dispose() {
     _pickup.dispose();
     _dropoff.dispose();
+    _routes.dispose();
     super.dispose();
+  }
+
+  /// Resolves the road distance between pickup and drop-off.
+  ///
+  /// Falls back to the manual slider when the Routes API is unconfigured or
+  /// returns no route, so a missing API key never blocks a booking.
+  Future<void> _resolveRoute() async {
+    final pickup = _pickupCoords;
+    final dropoff = _dropoffCoords;
+    if (pickup == null || dropoff == null) return;
+
+    setState(() => _resolvingRoute = true);
+    try {
+      final route = await _routes.estimateRoute(
+        originLat: pickup.latitude,
+        originLng: pickup.longitude,
+        destLat: dropoff.latitude,
+        destLng: dropoff.longitude,
+      );
+      if (!mounted) return;
+      if (route != null) {
+        setState(() {
+          _distanceKm = route.distanceKm;
+          _hasRealRoute = true;
+        });
+      }
+    } on RoutesException {
+      // Keep the manual estimate rather than surfacing a hard error.
+    } finally {
+      if (mounted) setState(() => _resolvingRoute = false);
+    }
   }
 
   Future<void> _book() async {
@@ -40,18 +81,6 @@ class _RideScreenState extends State<RideScreen> {
     }
     final repo = AppScope.of(context);
     final fare = _selected.fareFor(_distanceKm);
-    final ok = repo.charge(
-      fare,
-      title: 'Ride to ${_dropoff.text.trim()}',
-      subtitle: _selected.name,
-    );
-    if (!mounted) return;
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Insufficient wallet balance')),
-      );
-      return;
-    }
     final pickup = _pickupCoords;
     final dropoff = _dropoffCoords;
     final coordLabel = dropoff == null
@@ -62,19 +91,25 @@ class _RideScreenState extends State<RideScreen> {
         ? ''
         : ' • from ${pickup.latitude.toStringAsFixed(4)}, '
               '${pickup.longitude.toStringAsFixed(4)}';
-    repo.recordActivity(
-      ActivityItem(
-        id: 'a_${DateTime.now().microsecondsSinceEpoch}',
-        title: 'Ride to ${_dropoff.text.trim()}',
-        subtitle:
-            '${_selected.name} • ${_distanceKm.toStringAsFixed(1)} km'
-            '$coordLabel$pickupLabel',
-        kind: ActivityKind.ride,
-        timestamp: DateTime.now(),
-        amount: fare,
-      ),
+
+    // placeOrder charges the wallet itself and publishes the order to the
+    // dispatch feed — do not charge here as well, or the customer pays twice.
+    final order = await repo.placeOrder(
+      kind: OrderKind.ride,
+      title: 'Ride to ${_dropoff.text.trim()}',
+      pickup: _pickup.text.trim(),
+      dropoff: '${_dropoff.text.trim()}$coordLabel$pickupLabel',
+      fare: fare,
+      optionId: _selected.name,
+      distanceKm: _distanceKm,
     );
     if (!mounted) return;
+    if (order == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Insufficient wallet balance')),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('${_selected.name} booked — ${cedis(fare)}'),
@@ -102,7 +137,10 @@ class _RideScreenState extends State<RideScreen> {
             controller: _pickup,
             labelText: 'Pickup',
             prefixIcon: Icons.circle,
-            onPlaceSelected: (place) => _pickupCoords = place,
+            onPlaceSelected: (place) {
+              _pickupCoords = place;
+              _resolveRoute();
+            },
           ),
           const SizedBox(height: 12),
           PlaceAutocompleteField(
@@ -110,7 +148,10 @@ class _RideScreenState extends State<RideScreen> {
             labelText: 'Where to?',
             hintText: 'e.g. Osu, Accra',
             prefixIcon: Icons.location_on_outlined,
-            onPlaceSelected: (place) => _dropoffCoords = place,
+            onPlaceSelected: (place) {
+              _dropoffCoords = place;
+              _resolveRoute();
+            },
           ),
           const SizedBox(height: 20),
           const SectionHeader(
@@ -129,35 +170,76 @@ class _RideScreenState extends State<RideScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              const Text(
-                'Distance',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
+          if (_resolvingRoute)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 10),
+                  Text(
+                    'Calculating route…',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: Slider(
-                  value: _distanceKm,
-                  min: 1,
-                  max: 40,
-                  divisions: 39,
-                  label: '${_distanceKm.toStringAsFixed(0)} km',
-                  onChanged: (v) => setState(() => _distanceKm = v),
-                ),
-              ),
-              Text(
-                '${_distanceKm.toStringAsFixed(0)} km',
-                style: const TextStyle(
-                  fontSize: 13,
+            )
+          else if (_hasRealRoute)
+            Row(
+              children: [
+                const Icon(
+                  Icons.route_outlined,
+                  size: 18,
                   color: AppColors.textSecondary,
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 8),
+                Text(
+                  '${_distanceKm.toStringAsFixed(1)} km by road',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                const Text(
+                  'Distance',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                Expanded(
+                  child: Slider(
+                    value: _distanceKm,
+                    min: 1,
+                    max: 40,
+                    divisions: 39,
+                    label: '${_distanceKm.toStringAsFixed(0)} km',
+                    onChanged: (v) => setState(() => _distanceKm = v),
+                  ),
+                ),
+                Text(
+                  '${_distanceKm.toStringAsFixed(0)} km',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(16),
