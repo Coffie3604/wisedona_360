@@ -1,5 +1,14 @@
 {
   "projects": {
     "default": "wisedona-360"
+  },
+  "targets": {
+    "wisedona-360": {
+      "hosting": {
+        "wisedona-360": [
+          "wisedona-360"
+        ]
+      }
+    }
   }
 }
